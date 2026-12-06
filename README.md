@@ -89,6 +89,12 @@ the target is the average of 100 optimisations on **block-bootstrapped** price h
 resampling). Each holding also gets a 10th–90th percentile range and a **confidence** level, shown
 among its reasons. Weights that your limits pin down are reported as such.
 
+### Planning ahead
+
+**Efficient frontier → Where this could take you** simulates thousands of futures for your current mix
+and the target: pick a number of years, a monthly top-up and a goal, and see the middle outcome, a bad
+case (1 in 10) and the chance of reaching the goal for each, in today's money or not.
+
 ### Command line
 
 ```bash
@@ -153,6 +159,7 @@ scripts/real_data_check.py     Walk-forward validation on real data
   reasons.py                   Actions and plain-English reasons
   backtest.py                  Walk-forward backtest
   report.py                    analyze(): runs everything
+  projection.py                Monte Carlo projection toward a goal
   charts.py                    Plotly figures (app + notebook)
   ui.py                        Dashboard styling and HTML components
 notebooks/                     Updated notebook + the original
