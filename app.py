@@ -444,6 +444,71 @@ with TAB_RISK:
         | {c: st.column_config.NumberColumn(format="%.2f") for c in ["Sharpe", "Sortino", "Calmar", "Beta"]},
     )
 
+from portfolio_optimizer import stress  # noqa: E402
+
+
+@st.fragment
+def stress_section():
+    mixes = {"Current": r.returns @ cur.weights.to_numpy(), "Target": r.returns @ tgt.weights.to_numpy()}
+    market = None
+    if r.benchmark is not None:
+        market = r.benchmark.pct_change(fill_method=None).reindex(r.returns.index)
+        if market.notna().sum() > 60:
+            mixes[label_for(benchmark)] = market
+        else:
+            market = None
+    market_name = label_for(benchmark) if market is not None else None
+    anchor = market_name or "Current"
+    stretches = stress.worst_stretches(mixes, anchor)
+
+    st.html('<div class="section-title" style="margin-top:12px">Stress test</div>'
+            '<div class="section-sub">How each mix held up in the worst stretches of your price history, and what a '
+            'fresh market fall could cost. Past falls are a guide to how holdings behave together, not a forecast.'
+            '</div>')
+    c1, c2 = st.columns([3, 2], gap="large")
+    with c1:
+        if stretches:
+            whose = f"the {market_name}" if market_name else "your current mix"
+            worst_n = "The worst fall" if len(stretches) == 1 else f"The {len(stretches)} worst falls"
+            st.html(f'<div class="section-sub"><b>{worst_n} of {whose}</b>, peak to '
+                    'lowest close. Bars show what each mix returned over the same dates.</div>')
+            st.plotly_chart(charts.stress_bars(stretches, market_name), config=PLOTLY_CONFIG, theme=None)
+            worst = stretches[0]
+            better = worst.moves["Target"] - worst.moves["Current"]
+            back = (f"it took until {worst.recovered:%d %b %Y} to get back to the peak" if worst.recovered else
+                    "it hasn't got back to that peak yet")
+            st.caption(f"In the worst stretch ({worst.days} days), your current mix returned "
+                       f"{fmt_pct(worst.moves['Current'])} and the target {fmt_pct(worst.moves['Target'])}"
+                       + (f", {fmt_pct(abs(better))} {'better' if better > 0 else 'worse'}" if abs(better) >= 0.005
+                          else "") + f"; {back}.")
+        else:
+            st.info("No fall deeper than 5% in this price history. Pick an earlier start date to include one.")
+    with c2:
+        if market is None:
+            st.info("A market-fall scenario needs benchmark prices. Set a benchmark under Advanced settings.")
+            return
+        fall = st.slider(f"If the {market_name} falls by", 5, 50, 20, step=5, format="%d%%",
+                         key="stress_fall") / 100
+        betas = stress.downside_betas(r.returns, market)
+        est = stress.market_fall({"Current": cur.weights, "Target": tgt.weights}, betas, -fall)
+        st.html('<div class="kpis" style="grid-template-columns:1fr 1fr">'
+                + "".join(ui.kpi(f"{name} mix", f'<span class="{"down" if v < 0 else "up"}">{fmt_pct(v)}</span>',
+                                 f"≈ {fmt_compact(v * r.total_value, sym, signed=True)} on today's value")
+                          for name, v in est.items())
+                + "</div>")
+        table = pd.DataFrame({"Downside beta": betas, "Move": (betas * -fall).clip(lower=-1)})
+        st.dataframe(table.rename(index=label_for), width="stretch", column_config={
+            "Downside beta": st.column_config.NumberColumn(
+                format="%.2f", help="How much the holding moved per 1% move of the market, on days the market fell."),
+            "Move": st.column_config.NumberColumn(format="percent", help="Estimated move in this scenario."),
+        })
+        st.caption("Each holding is assumed to fall by its downside beta times the market fall. Real crashes can "
+                   "be worse: holdings that usually move apart sometimes fall together.")
+
+
+with TAB_RISK:
+    stress_section()
+
 with TAB_FRONTIER:
     st.html('<div class="section-title">Efficient frontier</div>'
             '<div class="section-sub">Each dot is a random mix of your holdings, shaded by Sharpe ratio. The black curve is '
