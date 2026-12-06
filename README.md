@@ -27,7 +27,7 @@ the no-trade band and robust resampling are under **Limits & robustness**.
 | **Verdict** | One-line recommendation plus the portfolio-level case for rebalancing |
 | **Action plan** | Trade list in units and rupees (CSV download), each holding's exact share of the improvement, and a card per holding with its reasons |
 | **Allocation** | Current vs target weights, asset-class mix, concentration metrics |
-| **Risk** | Share of capital vs share of risk, correlation heatmap, drawdowns, VaR/CVaR/Sortino/beta |
+| **Risk** | Share of capital vs share of risk, correlation heatmap, drawdowns, VaR/CVaR/Sortino/beta, and a stress test: the worst market falls in your history replayed on each mix, plus "what if the Nifty falls 20%?" |
 | **Efficient frontier** | Random portfolios, the frontier under your limits, the capital market line, current → target |
 | **Compare strategies** | Every strategy's optimum under the same limits: Sharpe, volatility and worst-day loss side by side, plus weights |
 | **What-if** | Type your own weights and see them scored against your current mix and the plan, with limit checks |
@@ -147,6 +147,7 @@ portfolio_optimizer/
   data.py                      Yahoo Finance, NSE-via-GitHub fallback, offline demo data
   estimators.py                Black–Litterman, EWMA, Ledoit–Wolf, Bayes–Stein
   analytics.py                 Risk metrics, attribution
+  stress.py                    Worst historical falls, market-fall scenarios (downside beta)
   optimizer.py                 Strategies (exact max Sharpe, HRP, CVaR LP, ...), limits, resampling
 scripts/real_data_check.py     Walk-forward validation on real data
   indicators.py                RSI, MACD, Bollinger, signal score

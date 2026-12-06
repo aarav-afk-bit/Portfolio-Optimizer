@@ -199,6 +199,22 @@ def drawdown_chart(r: PortfolioReport) -> go.Figure:
     return _base(fig, height=320)
 
 
+def stress_bars(stretches, benchmark_name: str | None = None) -> go.Figure:
+    """Grouped bars: what each mix returned over each of the worst historical stretches."""
+    labels = [f"{s.peak:%d %b %y} → {s.trough:%d %b %y}" for s in stretches]
+    fig = go.Figure()
+    for name in stretches[0].moves if stretches else []:
+        role = "Benchmark" if name == benchmark_name else name
+        vals = [s.moves[name] for s in stretches]
+        fig.add_bar(x=labels, y=vals, name=name, marker_color=ROLE.get(role, SERIES[2]),
+                    text=[f"{v:.0%}" for v in vals], textposition="outside", cliponaxis=False,
+                    textfont=dict(color=INK_2, size=11),
+                    hovertemplate="%{x}<br>" + name + ": %{y:.1%}<extra></extra>")
+    fig.update_yaxes(tickformat=".0%", rangemode="tozero")
+    fig.update_layout(barmode="group")
+    return _base(fig, height=320)
+
+
 # --------------------------------------------------------------------------
 # Efficient frontier
 # --------------------------------------------------------------------------
