@@ -13,6 +13,7 @@ from plotly.subplots import make_subplots
 
 from . import analytics as an
 from .config import STRATEGIES, label_for
+from .formatting import fmt_compact
 from .optimizer import efficient_frontier, random_portfolios
 from .report import PortfolioReport
 
@@ -259,6 +260,37 @@ def frontier_chart(r: PortfolioReport, extra: dict[str, pd.Series] | None = None
     fig.update_yaxes(title="Expected return (annual)", tickformat=".0%",
                      range=[min(y_all.min(), s.risk_free_rate) - y_pad, y_all.max() + y_pad])
     return _base(fig, height=540)
+
+
+def projection_fan(projections: dict, goal: float | None = None, currency: str = "₹") -> go.Figure:
+    """Median path and 10–90% range of each projected mix, in years from today."""
+    fig = go.Figure()
+    fills = {"Current": "rgba(235,104,52,0.14)", "Target": "rgba(42,120,214,0.16)"}
+    for name, p in projections.items():
+        years = p.bands.index / 12
+        color = ROLE.get(name, SERIES[2])
+        fig.add_scatter(x=np.concatenate([years, years[::-1]]),
+                        y=np.concatenate([p.bands["p90"], p.bands["p10"][::-1]]),
+                        fill="toself", fillcolor=fills.get(name, "rgba(27,175,122,0.14)"), line=dict(width=0),
+                        name=f"{name}: 8 in 10 outcomes", hoverinfo="skip", showlegend=False)
+        fig.add_scatter(x=years, y=p.bands["p50"], mode="lines", name=name, line=dict(color=color, width=2.5),
+                        customdata=np.stack([p.bands["p10"], p.bands["p90"]], axis=1),
+                        hovertemplate=f"{name} · year %{{x:.1f}}<br>Middle: {currency}%{{y:,.0f}}<br>"
+                                      f"Range: {currency}%{{customdata[0]:,.0f}} – {currency}%{{customdata[1]:,.0f}}"
+                                      "<extra></extra>")
+    if goal:
+        fig.add_hline(y=goal, line=dict(color=INK_2, width=1, dash="dash"),
+                      annotation=dict(text="Goal", font=dict(color=INK_2, size=11), xanchor="left"),
+                      annotation_position="top left")
+    top = max(max(p.bands["p90"].max() for p in projections.values()), goal or 0) * 1.05
+    step = 10 ** np.floor(np.log10(top / 4))
+    step *= next(k for k in (1, 2, 2.5, 5, 10) if top / (step * k) <= 6)
+    ticks = np.arange(0, top + step, step)
+    fig.update_xaxes(title="Years from today", dtick=1 if len(next(iter(projections.values())).bands) <= 121 else 5)
+    fig.update_yaxes(title="Portfolio value", tickvals=ticks, ticktext=[fmt_compact(v, currency) for v in ticks],
+                     range=[0, top])
+    fig.update_layout(hovermode="x unified")
+    return _base(fig, height=380)
 
 
 # --------------------------------------------------------------------------

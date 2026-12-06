@@ -462,6 +462,47 @@ with TAB_FRONTIER:
         "Sharpe": st.column_config.NumberColumn(format="%.2f"),
     })
 
+from portfolio_optimizer.projection import project  # noqa: E402
+
+
+@st.fragment
+def goal_section():
+    st.html('<div class="section-title" style="margin-top:12px">Where this could take you</div>'
+            '<div class="section-sub">Thousands of simulated futures for each mix, using the expected return and '
+            'volatility above. The line is the middle outcome; the shaded band holds 8 in 10 outcomes.</div>')
+    c1, c2, c3, c4 = st.columns([1.3, 1, 1, 1], vertical_alignment="bottom")
+    years = c1.slider("Years", 1, 30, 10, key="goal_years")
+    monthly = c2.number_input(f"Monthly top-up ({sym})" if sym else "Monthly top-up", 0.0, step=5000.0, format="%.0f",
+                              key="goal_monthly", help="Added at the end of every month, split by the same weights.")
+    default_goal = float(round(r.total_value * 2, -5 if r.total_value > 1e6 else -3))
+    goal = c3.number_input(f"Goal ({sym})" if sym else "Goal", 0.0, value=default_goal, step=100000.0, format="%.0f",
+                           key="goal_amount", help="Set to 0 to hide the goal.")
+    real = c4.toggle("In today's money", True, key="goal_real",
+                     help="Shrinks future values by 5% inflation a year, so the goal means what it buys today.")
+    infl = 0.05 if real else 0.0
+    proj = {name: project(r.total_value, res.expected_return, res.volatility, years, monthly, infl)
+            for name, res in (("Current", cur), ("Target", tgt))}
+
+    def tile(name):
+        p = proj[name]
+        sub = (f"{fmt_pct(p.chance_of(goal), 0)} chance of reaching {fmt_compact(goal, sym)}" if goal else
+               f"from {fmt_compact(p.contributed, sym)} put in")
+        return ui.kpi(f"{name} mix · middle outcome", fmt_compact(p.bands['p50'].iloc[-1], sym), sub)
+
+    bad = {n: p.bands["p10"].iloc[-1] for n, p in proj.items()}
+    st.html('<div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + tile("Current") + tile("Target")
+            + ui.kpi("Bad case (1 in 10)", ui.change(fmt_compact(bad["Current"], sym), fmt_compact(bad["Target"], sym)),
+                     f"current → target, from {fmt_compact(proj['Target'].contributed, sym)} put in")
+            + "</div>")
+    st.plotly_chart(charts.projection_fan(proj, goal or None, sym), config=PLOTLY_CONFIG, theme=None)
+    st.caption("Assumes the expected returns and volatility hold for the whole period, the mix is rebalanced to the "
+               "same weights, and ignores taxes and costs. Expected returns are the least certain input, so treat "
+               "the range, not the middle line, as the message." + (" Values are in today's money." if real else ""))
+
+
+with TAB_FRONTIER:
+    goal_section()
+
 with TAB_COMPARE:
     st.html('<div class="section-title">Every strategy under your limits</div>'
             '<div class="section-sub">Single-estimate optimum of each strategy with the same position, asset-class '
