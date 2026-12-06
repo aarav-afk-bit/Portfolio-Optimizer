@@ -63,6 +63,10 @@ Every holding gets reasons in four groups:
 All are long-only and fully invested. A *rebalance intensity* slider lets you move part of the way
 toward the target.
 
+To compare settings, press **Save this run** at the bottom of **Compare strategies**, change the
+sidebar, analyse again and save again: up to six runs sit side by side with their settings, return,
+volatility, Sharpe, worst-day loss, drawdown, turnover and weights (CSV download).
+
 ### Limits
 
 - **Position size**: min/max weight per holding.
@@ -155,6 +159,7 @@ scripts/real_data_check.py     Walk-forward validation on real data
   report.py                    analyze(): runs everything
   charts.py                    Plotly figures (app + notebook)
   ui.py                        Dashboard styling and HTML components
+  runs.py                      Saved runs for side-by-side comparison
 notebooks/                     Updated notebook + the original
 tests/                         pytest suite
 ```
