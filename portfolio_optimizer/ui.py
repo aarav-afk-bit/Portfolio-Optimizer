@@ -76,6 +76,19 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 .verdict-head { font-size: 20px; font-weight: 750; color: var(--ink); line-height: 1.3; letter-spacing: -0.02em; }
 .verdict-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 
+/* Check-up */
+.ck-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 6px; }
+.ck-score { font-size: 15px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.ck-score b { font-size: 26px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+.ck-score .arrow { margin: 0 6px; }
+.ck-score small { font-size: 12px; font-weight: 500; margin-left: 2px; }
+.ck-row { display: grid; grid-template-columns: 150px 190px 1fr; gap: 12px; align-items: center;
+  padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.ck-name { font-weight: 600; color: var(--ink); }
+.ck-lights { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.ck-text { color: var(--ink-2); line-height: 1.45; }
+@media (max-width: 900px) { .ck-row { grid-template-columns: 1fr; gap: 4px; } }
+
 /* Reasons */
 ul.reasons { list-style: none; padding: 0; margin: 0; }
 ul.reasons li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; padding: 7px 0;
@@ -239,6 +252,26 @@ def rec_card(rec: AssetRecommendation, currency: str, scale: float) -> str:
         + f'{_wbar("Now", rec.current_weight, scale, "#eb6834")}{_wbar("Target", rec.target_weight, scale, "#2a78d6")}'
         f'<div class="chips">{"".join(chips)}</div>{body}</div>'
     )
+
+
+_LIGHTS = {"good": ("b-buy", "Good"), "ok": ("b-trim", "Fair"), "bad": ("b-exit", "Weak")}
+
+
+def _light(status: str) -> str:
+    cls, text = _LIGHTS[status]
+    return f'<span class="badge {cls}">{text}</span>'
+
+
+def checkup_card(checks, score_now: int, score_after: int) -> str:
+    """Score now → after the plan, then one row per check with its traffic lights and a sentence."""
+    rows = "".join(
+        f'<div class="ck-row"><div class="ck-name">{escape(c.name)}</div>'
+        f'<div class="ck-lights">{_light(c.status_now)}→{_light(c.status_after)}</div>'
+        f'<div class="ck-text">{escape(c.text)}</div></div>' for c in checks)
+    return (f'<div class="card"><div class="ck-head"><div><h3>Portfolio check-up</h3>'
+            f'<div class="lede">Six rules of thumb, scored for your portfolio now → after the plan.</div></div>'
+            f'<div class="ck-score" title="Two points per Good, one per Fair, scaled to 100">{score_now}'
+            f'<span class="arrow">→</span><b>{score_after}</b><small>/100</small></div></div>{rows}</div>')
 
 
 def plan_steps(steps: list[str]) -> str:
