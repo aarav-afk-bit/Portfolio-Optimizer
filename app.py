@@ -51,6 +51,18 @@ def load_prices(tickers: tuple[str, ...], benchmark: str, start: str, source: st
             return (data[list(tickers)], (data[benchmark] if benchmark else None), GITHUB,
                     f"Yahoo Finance was unreachable, so prices come from NSE's daily reports via GitHub "
                     f"(eod2_data, updated weekly; last close {data.index[-1]:%d %b %Y}).")
+        except DataError as e:
+            if benchmark and e.missing == [benchmark]:
+                data = fetch_prices_nse_github(list(tickers), start)
+                return (data, None, GITHUB, f"Yahoo Finance was unreachable, so prices come from NSE's daily "
+                        f"reports via GitHub, which has no data for the benchmark {benchmark}; comparisons skip it.")
+            if set(e.missing) != set(wanted):
+                # Only some symbols failed: a typo or a non-NSE symbol, not a network problem. Say which.
+                raise DataError(f"No prices for {', '.join(e.missing)}. Yahoo Finance is unreachable, and the "
+                                f"fallback (NSE's daily data on GitHub) only covers NSE symbols ending in .NS.",
+                                e.missing) from None
+            warning = ("Couldn't download prices from Yahoo Finance or GitHub (offline or rate-limited?). "
+                       "Showing synthetic demo data instead. Numbers below are illustrative only.")
         except Exception:
             warning = ("Couldn't download prices from Yahoo Finance or GitHub (offline or rate-limited?). "
                        "Showing synthetic demo data instead. Numbers below are illustrative only.")
@@ -201,6 +213,52 @@ def parse_views(df: pd.DataFrame) -> tuple[View, ...]:
     return tuple(out)
 
 
+from portfolio_optimizer import tickers as tk  # noqa: E402
+from portfolio_optimizer.config import ASSET_CLASSES  # noqa: E402
+
+
+def replace_ticker(df: pd.DataFrame, old: str, new: str) -> None:
+    """Button callback: swap a symbol in the holdings table."""
+    df = df.copy()
+    df["Ticker"] = df["Ticker"].astype(str).str.strip().str.upper().replace(old, new)
+    st.session_state.holdings_df = df
+    st.session_state.editor_version += 1
+
+
+def add_ticker(df: pd.DataFrame, ticker: str) -> None:
+    if ticker in set(df["Ticker"].astype(str).str.strip().str.upper()):
+        st.toast(f"{ticker} is already in your holdings.")
+        return
+    row = {"Ticker": ticker, "Qty": 0, "Avg price": 0.0,
+           "Class": ASSET_CLASSES.get(ticker) or tk.class_for(ticker) or asset_class_for(ticker)}
+    st.session_state.holdings_df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
+    st.session_state.editor_version += 1
+
+
+def offer_fixes(fixes: dict[str, list[str]], key: str) -> None:
+    """One button per suggested symbol, which rewrites the holdings table."""
+    for bad, options in fixes.items():
+        if not options:
+            continue
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.markdown(f"`{bad}` → did you mean", width="content")
+            for opt in options:
+                st.button(opt + (f" · {tk.name_for(opt)}" if tk.name_for(opt) else ""), key=f"{key}_{bad}_{opt}",
+                          on_click=replace_ticker, args=(edited, bad, opt), icon=":material/auto_fix_high:")
+
+
+with st.sidebar:
+    with st.expander("Find a ticker", icon=":material/search:"):
+        pick = st.selectbox("Popular NSE stocks and ETFs", [f"{s}.NS" for s in tk.POPULAR], index=None,
+                            placeholder="Type a name or symbol, e.g. gold, Infosys",
+                            format_func=lambda t: f"{tk.name_for(t)} · {t}")
+        if pick:
+            st.button(f"Add {pick} to holdings", icon=":material/add:", width="stretch",
+                      on_click=add_ticker, args=(edited, pick),
+                      help="Added with quantity 0, so the plan shows whether it's worth buying.")
+        st.caption("Any Yahoo Finance symbol works in the holdings table; this list just helps you find one.")
+
+
 # Validate holdings
 h = edited.copy()
 h["Ticker"] = h["Ticker"].astype(str).str.strip().str.upper()
@@ -210,6 +268,11 @@ if "Class" not in h:
     h["Class"] = ""
 h["Class"] = [c.strip() if isinstance(c, str) and c.strip() else asset_class_for(t)
               for t, c in zip(h["Ticker"], h["Class"])]
+quick = {t: [fix] for t in h["Ticker"] if (fix := tk.quick_fix(t))}
+if quick:
+    st.warning("Some symbols look off: NSE symbols need `.NS` on Yahoo Finance, and NSE renames some companies. "
+               "Click a suggestion to fix it.", icon=":material/spellcheck:")
+    offer_fixes(quick, "quick")
 if h.empty:
     st.info("Add at least one holding in the sidebar to get started.")
     st.stop()
@@ -236,6 +299,8 @@ try:
         report, used_source, warning = run(items, benchmark, str(start), source, settings)
 except (DataError, ValueError) as e:
     st.error(str(e))
+    if isinstance(e, DataError):
+        offer_fixes({t: tk.suggest(t) for t in e.missing if t != benchmark and t not in quick}, "missing")
     st.stop()
 
 r: PortfolioReport = report
