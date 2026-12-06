@@ -105,6 +105,12 @@ to real daily prices from NSE's own reports via the community
 splits and bonuses but not dividends, and updated weekly. Synthetic demo data is the last resort and is
 clearly labelled.
 
+Symbols that look wrong are caught before anything is downloaded: a known NSE symbol typed without `.NS`
+(e.g. `HAL`) or one NSE has since renamed (e.g. `ZOMATO` → `ETERNAL`). A symbol that returns no prices
+is named, with likely matches (`RELIANC.NS` → `RELIANCE.NS`), and one click fixes the holdings table.
+**Find a ticker** in the sidebar searches about 160 popular NSE stocks and ETFs by name and adds one
+with quantity 0.
+
 ## Tested on real data
 
 `scripts/real_data_check.py` downloads real prices and runs every strategy walk-forward (no hindsight).
@@ -145,6 +151,7 @@ The original is kept at `notebooks/Portfolio_Optimiser_original.ipynb`.
 app.py                         Streamlit dashboard
 portfolio_optimizer/
   data.py                      Yahoo Finance, NSE-via-GitHub fallback, offline demo data
+  tickers.py                   Popular NSE symbols, search by name, suggestions for typos
   estimators.py                Black–Litterman, EWMA, Ledoit–Wolf, Bayes–Stein
   analytics.py                 Risk metrics, attribution
   optimizer.py                 Strategies (exact max Sharpe, HRP, CVaR LP, ...), limits, resampling
