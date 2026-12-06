@@ -321,7 +321,11 @@ tabs = st.tabs([":material/checklist: Action plan", ":material/donut_large: Allo
                 ":material/history: Backtest", ":material/info: Method"])
 TAB_ACTION, TAB_ALLOC, TAB_RISK, TAB_FRONTIER, TAB_COMPARE, TAB_WHATIF, TAB_TECH, TAB_BT, TAB_METHOD = tabs
 
+from portfolio_optimizer import checkup  # noqa: E402
+
 with TAB_ACTION:
+    checks = checkup.run_checks(cur.weights, tgt.weights, r.mu, r.cov_annual, r.returns, rf / 100)
+    st.html(ui.checkup_card(checks, checkup.score(checks, "now"), checkup.score(checks, "after")))
     trades = pd.DataFrame([{
         "Ticker": x.ticker, "Action": x.action, "Units": x.trade_qty,
         "Trade value": fmt_compact(x.trade_value, sym, signed=True) if x.trade_qty else "–",

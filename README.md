@@ -48,6 +48,10 @@ Every holding gets reasons in four groups:
   stagger, wait for a dip), never *how much*.
 - **Your position.** Unrealised P&L against your average cost, plus capital-gains and loss-offset notes.
 
+Above the trade list, a **portfolio check-up** scores six rules of thumb (biggest holding, biggest
+source of risk, return for risk, bad-day loss, diversification, money in holdings that trail the
+safe rate) as Good / Fair / Weak, now and after the plan, with a 0–100 score and one sentence each.
+
 ## Strategies
 
 - **Max Sharpe ratio**: best expected return per unit of risk, above the risk-free rate. Solved as a
@@ -151,6 +155,7 @@ portfolio_optimizer/
 scripts/real_data_check.py     Walk-forward validation on real data
   indicators.py                RSI, MACD, Bollinger, signal score
   reasons.py                   Actions and plain-English reasons
+  checkup.py                   Portfolio check-up: six traffic-light checks and a score
   backtest.py                  Walk-forward backtest
   report.py                    analyze(): runs everything
   charts.py                    Plotly figures (app + notebook)
