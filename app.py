@@ -499,6 +499,69 @@ with TAB_COMPARE:
     st.dataframe(wts, width="stretch", column_config={
         c: st.column_config.NumberColumn(format="percent") for c in wts.columns})
 
+from portfolio_optimizer import runs as saved  # noqa: E402
+
+MAX_SAVED = 6
+
+
+def remove_run() -> None:
+    drop = st.session_state.run_drop
+    st.session_state.saved_runs = [x for x in st.session_state.saved_runs if x.name != drop]
+    st.session_state.run_drop = None
+
+
+@st.fragment
+def saved_runs_section():
+    st.html('<div class="section-title" style="margin-top:18px">Your saved runs</div>'
+            '<div class="section-sub">Save this plan, change the settings in the sidebar, analyse again and save '
+            'that too. Runs stay until you close the tab.</div>')
+    runs: list[saved.SavedRun] = st.session_state.setdefault("saved_runs", [])
+    c1, c2, c3 = st.columns([2.2, 1, 1], vertical_alignment="bottom")
+    name = c1.text_input("Name this run", placeholder=f"Run {len(runs) + 1} · {STRATEGIES[strategy]}",
+                         key="run_name", max_chars=40)
+    if c2.button("Save this run", icon=":material/bookmark_add:", width="stretch", type="primary",
+                 disabled=len(runs) >= MAX_SAVED,
+                 help=f"Keeps up to {MAX_SAVED} runs." if len(runs) < MAX_SAVED else "Remove a run to save another."):
+        run = saved.snapshot(r, saved.unique_name(name or f"Run {len(runs) + 1} · {STRATEGIES[strategy]}",
+                                                  (x.name for x in runs)))
+        runs.append(run)
+        st.toast(f"Saved “{run.name}”.", icon=":material/bookmark:")
+    if c3.button("Clear all", icon=":material/delete_sweep:", width="stretch", disabled=not runs):
+        runs.clear()
+    if not runs:
+        st.info("No saved runs yet. Save this one to start a comparison.", icon=":material/bookmarks:")
+        return
+
+    shown = [saved.current_mix(r)] + runs
+    table = saved.compare_frame(shown)
+    best = {"Sharpe": table["Sharpe"].iloc[1:].idxmax(), "Volatility": table["Volatility"].iloc[1:].idxmin(),
+            "Worst-day loss": table["Worst-day loss"].iloc[1:].idxmin()}
+    st.dataframe(table, width="stretch", column_config={
+        "Settings": st.column_config.TextColumn(width="medium"),
+        **{c: st.column_config.NumberColumn(format="percent")
+           for c in ["Expected return", "Volatility", "Max drawdown", "Turnover"]},
+        "Sharpe": st.column_config.NumberColumn(format="%.2f"),
+        "Worst-day loss": st.column_config.NumberColumn(format="percent",
+                                                        help="Average loss on the worst 5% of days (CVaR 95%)."),
+        "Trades": st.column_config.NumberColumn(format="%d", help="Holdings that need a trade."),
+    })
+    if len(runs) > 1:
+        st.caption(f"Best Sharpe: **{best['Sharpe']}** · smoothest: **{best['Volatility']}** · "
+                   f"smallest worst-day loss: **{best['Worst-day loss']}**. Each run is scored with its own "
+                   "settings' estimates, so runs with different return models aren't strictly comparable.")
+    wts = saved.weights_frame(shown).rename(columns=label_for)
+    st.dataframe(wts, width="stretch", column_config={
+        c: st.column_config.NumberColumn(format="percent") for c in wts.columns})
+    c1, c2 = st.columns([3, 1], vertical_alignment="center")
+    c1.selectbox("Remove a run", [x.name for x in runs], index=None, placeholder="Pick a run to remove",
+                 label_visibility="collapsed", key="run_drop", on_change=remove_run)
+    c2.download_button("Comparison CSV", table.join(saved.weights_frame(shown).add_prefix("w: ")).to_csv(),
+                       "saved_runs.csv", "text/csv", icon=":material/download:", width="stretch")
+
+
+with TAB_COMPARE:
+    saved_runs_section()
+
 
 @st.fragment
 def whatif_tab():
