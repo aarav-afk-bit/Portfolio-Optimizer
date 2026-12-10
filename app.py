@@ -603,6 +603,8 @@ def technicals_tab():
 with TAB_TECH:
     technicals_tab()
 
+from portfolio_optimizer import periods  # noqa: E402
+
 with TAB_BT:
     if r.backtest is None:
         st.info("Backtest is off or there isn't enough history (needs > 1 year). Turn it on under Advanced settings.")
@@ -625,6 +627,22 @@ with TAB_BT:
         st.html('<div class="section-title" style="margin-top:12px">How the optimiser\'s weights changed over time</div>'
                 '<div class="section-sub">Stable weights mean the signal is robust. Wild swings mean it is chasing noise.</div>')
         st.plotly_chart(charts.backtest_weights_chart(r), config=PLOTLY_CONFIG, theme=None)
+
+        daily = bt.daily.dropna(subset=["Optimised (walk-forward)"]).rename(columns={"Benchmark": label_for(benchmark)})
+        held = r.returns.reindex(daily.index).rename(columns=label_for)
+        yearly = periods.calendar_returns(pd.concat([daily, held], axis=1))
+        won, n_years = periods.wins(yearly, "Optimised (walk-forward)", "Your current mix")
+        st.html('<div class="section-title" style="margin-top:12px">Year by year</div>'
+                '<div class="section-sub">Calendar-year returns over the backtest period, for each approach and each '
+                'holding. A strategy that wins most years is more trustworthy than one that wins on a single lucky '
+                'year. First and last years are partial.</div>')
+        st.plotly_chart(charts.yearly_heatmap(yearly, periods.year_labels(daily.index)), config=PLOTLY_CONFIG,
+                        theme=None)
+        line = f"The walk-forward optimiser beat your current mix in {won} of {n_years} calendar years"
+        if label_for(benchmark) in yearly:
+            b_won, b_years = periods.wins(yearly, "Optimised (walk-forward)", label_for(benchmark))
+            line += f" and the {label_for(benchmark)} in {b_won} of {b_years}"
+        st.caption(line + ".")
 
 with TAB_METHOD:
     st.markdown(f"""

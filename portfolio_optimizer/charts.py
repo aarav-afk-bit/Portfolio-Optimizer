@@ -337,6 +337,32 @@ def backtest_weights_chart(r: PortfolioReport) -> go.Figure:
     return _base(fig, height=340)
 
 
+def yearly_heatmap(table: pd.DataFrame, labels: dict[int, str]) -> go.Figure:
+    """Rows = strategies and holdings, columns = calendar years; blue gains, red losses."""
+    z = table.T.to_numpy(dtype=float)
+    rows, cols = list(table.columns), [labels.get(int(y), str(y)) for y in table.index]
+    lim = max(float(np.nanmax(np.abs(z))) if np.isfinite(z).any() else 0.1, 0.05)
+    lim = min(lim, 0.6)  # one extreme year shouldn't wash out the rest
+    # Cells sit at 0, 1, 2 ... with the years as tick labels: plotly reads a label like "2025" on a
+    # category axis as a position, which scatters the grid.
+    xs, ys = list(range(len(cols))), list(range(len(rows)))
+    fig = go.Figure(go.Heatmap(
+        z=z, x=xs, y=ys, zmin=-lim, zmax=lim, colorscale=DIVERGING, xgap=2, ygap=2, showscale=False,
+        customdata=[[[row, col] for col in cols] for row in rows],
+        hovertemplate="%{customdata[0]} · %{customdata[1]}: %{z:+.1%}<extra></extra>",
+    ))
+    for i in ys:
+        for j in xs:
+            v = z[i, j]
+            fig.add_annotation(x=j, y=i, showarrow=False, text="–" if np.isnan(v) else f"{v:+.0%}",
+                               font=dict(size=12, color="#ffffff" if abs(v) > 0.55 * lim else INK))
+    fig.update_yaxes(autorange="reversed", showgrid=False, zeroline=False, tickvals=ys, ticktext=rows)
+    fig.update_xaxes(showgrid=False, zeroline=False, side="top", tickvals=xs, ticktext=cols)
+    fig = _base(fig, height=max(260, 38 * len(rows) + 90), legend=False)
+    fig.update_layout(margin=dict(t=48))  # room for the year labels below the chart toolbar
+    return fig
+
+
 def strategy_bars(r: PortfolioReport) -> go.Figure:
     """Small multiples: Sharpe, volatility and tail risk per strategy.
 
