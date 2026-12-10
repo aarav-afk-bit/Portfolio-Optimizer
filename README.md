@@ -148,6 +148,7 @@ portfolio_optimizer/
   estimators.py                Black–Litterman, EWMA, Ledoit–Wolf, Bayes–Stein
   analytics.py                 Risk metrics, attribution
   optimizer.py                 Strategies (exact max Sharpe, HRP, CVaR LP, ...), limits, resampling
+  movers.py                    Gain or loss per holding over a recent period (Allocation tab)
 scripts/real_data_check.py     Walk-forward validation on real data
   indicators.py                RSI, MACD, Bollinger, signal score
   reasons.py                   Actions and plain-English reasons
