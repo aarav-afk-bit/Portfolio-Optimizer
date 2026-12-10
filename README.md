@@ -152,6 +152,7 @@ scripts/real_data_check.py     Walk-forward validation on real data
   indicators.py                RSI, MACD, Bollinger, signal score
   reasons.py                   Actions and plain-English reasons
   backtest.py                  Walk-forward backtest
+  periods.py                   Calendar-year returns (Backtest → Year by year)
   report.py                    analyze(): runs everything
   charts.py                    Plotly figures (app + notebook)
   ui.py                        Dashboard styling and HTML components
