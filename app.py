@@ -407,6 +407,44 @@ with TAB_ALLOC:
                          "How much volatility cancels out because holdings don't move together.")
                 + "</div>")
 
+from portfolio_optimizer import movers  # noqa: E402
+
+
+@st.fragment
+def movers_section():
+    st.html('<div class="section-title" style="margin-top:12px">What moved your portfolio</div>'
+            '<div class="section-sub">Gain or loss of each holding at today\'s quantities. Trades you made during '
+            'the period aren\'t known, so this is a guide, not your exact P&amp;L.</div>')
+    period = st.segmented_control("Period", list(movers.PERIODS), default="3M", key="movers_period",
+                                  format_func=movers.PERIOD_NAMES.get, label_visibility="collapsed") or "3M"
+    m = movers.moves(r.prices, {x.ticker: x.qty for x in recs}, period)
+    if m is None:
+        st.info("The price history is too short for this period. Pick a shorter one or an earlier start date.")
+        return
+    held = m.table[m.table["Price then"].notna() & (m.table["Change"] != 0)]
+    if held.empty:
+        st.info("None of your holdings has a quantity yet.")
+        return
+    up, down = held[held["Change"] > 0], held[held["Change"] < 0]
+    best, worst = (up.index[-1] if len(up) else None), (down.index[0] if len(down) else None)
+    c1, c2 = st.columns([2, 1], gap="large", vertical_alignment="center")
+    with c1:
+        st.plotly_chart(charts.movers_bars(held, sym), config=PLOTLY_CONFIG, theme=None)
+    with c2:
+        st.html('<div class="kpis" style="grid-template-columns:1fr">'
+                + ui.kpi(f"Since {m.start:%d %b %Y}",
+                         f'<span class="{"up" if m.change >= 0 else "down"}">'
+                         f'{fmt_compact(m.change, sym, signed=True)}</span>',
+                         f"{fmt_pct(m.pct, 1, signed=True)} on {fmt_compact(m.start_value, sym)}")
+                + "".join(ui.kpi(title, label_for(t), f'{fmt_compact(held.loc[t, "Change"], sym, signed=True)} · '
+                                 f'{fmt_pct(held.loc[t, "Return"], 1, signed=True)}')
+                          for title, t in (("Biggest gain", best), ("Biggest loss", worst)) if t)
+                + "</div>")
+
+
+with TAB_ALLOC:
+    movers_section()
+
 with TAB_RISK:
     c1, c2 = st.columns(2, gap="large")
     with c1:

@@ -138,6 +138,27 @@ def contribution_bars(r: PortfolioReport) -> go.Figure:
     return _base(fig, height=max(220, 52 * len(recs) + 40), legend=False)
 
 
+def movers_bars(table: pd.DataFrame, currency: str = "₹") -> go.Figure:
+    """Each holding's gain (blue) or loss (red) in money over a period, largest gain on top."""
+    from .formatting import fmt_compact
+
+    t = table.sort_values("Change")
+    vals = t["Change"].to_numpy()
+    fig = go.Figure(go.Bar(
+        y=_names(t.index), x=vals, orientation="h",
+        marker=dict(color=[POS if v >= 0 else NEG for v in vals], cornerradius=4),
+        text=[f"{fmt_compact(v, currency, signed=True)} ({r:+.1%})" for v, r in zip(vals, t["Return"])],
+        textposition="outside", cliponaxis=False, textfont=dict(color=INK_2, size=11),
+        hovertemplate="%{y}: %{text}<extra></extra>",
+    ))
+    lo, hi = min(vals.min(), 0), max(vals.max(), 0)
+    pad = (hi - lo) * 0.5 or 1  # room for the outside labels, e.g. "-₹1.54L (-33.5%)"
+    fig.update_xaxes(zeroline=True, zerolinecolor=AXIS, zerolinewidth=1, showticklabels=False,
+                     range=[lo - (pad if lo < 0 else 0), hi + (pad if hi > 0 else 0)])
+    fig.update_yaxes(showgrid=False)
+    return _base(fig, height=max(200, 48 * len(t) + 40), legend=False)
+
+
 # --------------------------------------------------------------------------
 # Risk
 # --------------------------------------------------------------------------
