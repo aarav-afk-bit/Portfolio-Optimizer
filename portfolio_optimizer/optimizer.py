@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
+from scipy import sparse
 from scipy.cluster.hierarchy import leaves_list, linkage
 from scipy.optimize import linprog, minimize
 from scipy.spatial.distance import squareform
@@ -173,7 +174,12 @@ def _solve(objective, tickers, c: Constraints, starts: list[np.ndarray]) -> np.n
 
 
 def _min_cvar(returns: pd.DataFrame, tickers, c: Constraints, level: float = 0.95) -> np.ndarray:
-    """Rockafellar–Uryasev linear program for minimum historical CVaR."""
+    """Rockafellar–Uryasev linear program for minimum historical CVaR.
+
+    The loss rows couple every day to its own slack variable, so the constraint matrix is mostly
+    zeros. It is built sparse: a dense build of a 4-year history is ~1,000 x 1,000 per solve and
+    dominated the run time of resampling and the backtest.
+    """
     r = returns[tickers].to_numpy()
     t, n = r.shape
     use_to = c.turnover_active()
@@ -185,26 +191,24 @@ def _min_cvar(returns: pd.DataFrame, tickers, c: Constraints, level: float = 0.9
     cost[n + 1:n + 1 + t] = 1 / ((1 - level) * t)
 
     # z_t >= -r_t.w - alpha   ->   -r_t.w - alpha - z_t <= 0
-    a_loss = np.zeros((t, nv))
-    a_loss[:, :n] = -r
-    a_loss[:, n] = -1
-    a_loss[np.arange(t), n + 1 + np.arange(t)] = -1
+    a_loss = sparse.hstack([sparse.csr_array(-r), sparse.csr_array(-np.ones((t, 1))), -sparse.eye_array(t),
+                            sparse.csr_array((t, n_d))])
+    a_ub, b_ub = [a_loss], [np.zeros(t)]
     rows, rhs = _linear_ub(tickers, c, n_extra=nv - n)
-    a_ub = [a_loss] + ([np.array(rows)] if rows else [])
-    b_ub = [np.zeros(t)] + ([np.array(rhs)] if rhs else [])
+    if rows:
+        a_ub.append(sparse.csr_array(np.array(rows)))
+        b_ub.append(np.array(rhs))
     if use_to:
         cur = c.current.reindex(tickers).fillna(0).to_numpy()
-        a_d = np.zeros((2 * n + 1, nv))
-        for i in range(n):
-            a_d[i, i], a_d[i, n + 1 + t + i] = 1, -1          # w - d <= cur
-            a_d[n + i, i], a_d[n + i, n + 1 + t + i] = -1, -1  # -w - d <= -cur
-        a_d[2 * n, n + 1 + t:] = 1                              # sum d <= 2 * turnover
-        a_ub.append(a_d)
-        b_ub.append(np.r_[cur, -cur, 2 * c.max_turnover])
+        eye, zeros = sparse.eye_array(n), sparse.csr_array((n, 1 + t))
+        a_ub += [sparse.hstack([eye, zeros, -eye]),   # w - d <= cur
+                 sparse.hstack([-eye, zeros, -eye]),  # -w - d <= -cur
+                 sparse.csr_array(np.r_[np.zeros(n + 1 + t), np.ones(n)][None, :])]  # sum d <= 2 * turnover
+        b_ub += [cur, -cur, [2 * c.max_turnover]]
     a_eq = np.zeros((1, nv))
     a_eq[0, :n] = 1
     bounds = [(c.min_weight, c.max_weight)] * n + [(None, None)] + [(0, None)] * (t + n_d)
-    res = linprog(cost, A_ub=np.vstack(a_ub), b_ub=np.concatenate(b_ub), A_eq=a_eq, b_eq=[1.0],
+    res = linprog(cost, A_ub=sparse.vstack(a_ub).tocsc(), b_ub=np.concatenate(b_ub), A_eq=a_eq, b_eq=[1.0],
                   bounds=bounds, method="highs")
     if not res.success:
         raise ValueError("The tail-risk optimiser could not satisfy all limits. Loosen the turnover or caps.")
