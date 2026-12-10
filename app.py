@@ -407,6 +407,49 @@ with TAB_ALLOC:
                          "How much volatility cancels out because holdings don't move together.")
                 + "</div>")
 
+@st.fragment
+def rolling_risk_section():
+    st.html('<div class="section-title" style="margin-top:8px">Risk over time</div>'
+            '<div class="section-sub">The numbers above average over the whole history. These show whether risk '
+            'is building up or easing off lately.</div>')
+    window = st.segmented_control("Window", [21, 63, 126], default=63, key="roll_window",
+                                  format_func={21: "1 month", 63: "3 months", 126: "6 months"}.get) or 63
+    mixes = {"Current": r.returns @ cur.weights.to_numpy(), "Target": r.returns @ tgt.weights.to_numpy()}
+    if r.benchmark is not None:
+        bench = r.benchmark.pct_change(fill_method=None).reindex(r.returns.index)
+        if bench.notna().sum() > window:
+            mixes[label_for(benchmark)] = bench
+    vols = {k: an.rolling_volatility(v, window) for k, v in mixes.items()}
+    corr = an.rolling_avg_correlation(r.returns, window)
+    span = {21: "month", 63: "3 months", 126: "6 months"}[window]
+
+    def compare(s, fmt):
+        s = s.dropna()
+        if s.empty:
+            return "not enough history yet"
+        pct = an.percentile_of_last(s)
+        level = ("higher than usual" if pct >= 0.8 else "lower than usual" if pct <= 0.2 else "about normal")
+        return f"{fmt(s.iloc[-1])} now vs a typical {fmt(s.median())}: {level}"
+
+    c1, c2 = st.columns(2, gap="large")
+    with c1:
+        st.html(f'<div class="rgroup">Is your risk changing?</div>'
+                f'<div class="section-sub">Volatility over the last {span}, rolled through the history. Dotted '
+                f'lines mark each mix\'s typical level. Current mix: {compare(vols["Current"], fmt_pct)}.</div>')
+        st.plotly_chart(charts.rolling_risk_chart(vols, benchmark_name=label_for(benchmark)), config=PLOTLY_CONFIG,
+                        theme=None)
+    with c2:
+        st.html(f'<div class="rgroup">Are your holdings moving together?</div>'
+                f'<div class="section-sub">Average correlation between your holdings over the last {span}. When it '
+                f'rises, diversification helps less, often just when markets fall. '
+                f'{compare(corr, lambda v: f"{v:.2f}").capitalize()}.</div>')
+        if r.returns.shape[1] > 1:
+            st.plotly_chart(charts.rolling_risk_chart({"Average correlation": corr}, percent=False),
+                            config=PLOTLY_CONFIG, theme=None)
+        else:
+            st.info("Add a second holding to see how your holdings move together.")
+
+
 with TAB_RISK:
     c1, c2 = st.columns(2, gap="large")
     with c1:
@@ -428,6 +471,8 @@ with TAB_RISK:
         st.html('<div class="section-title">Drawdowns</div>'
                 '<div class="section-sub">How far each mix fell from its previous peak over the price history.</div>')
         st.plotly_chart(charts.drawdown_chart(r), config=PLOTLY_CONFIG, theme=None)
+
+    rolling_risk_section()
 
     st.html('<div class="section-title">Risk metrics</div>'
             '<div class="section-sub">Realised over the price history. VaR/CVaR are one-day losses at 95% confidence.</div>')

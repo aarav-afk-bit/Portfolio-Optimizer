@@ -81,6 +81,9 @@ toward the target.
   "HAL 15% a year, 60% confident", and they are blended in.
 - **Bayes–Stein** shrinkage and raw **historical** averages are still available.
 - **Risk**: Ledoit–Wolf shrunk covariance (default) or **EWMA**, which weights recent volatility more.
+- **Risk over time** (Risk tab): rolling 1-, 3- or 6-month volatility of each mix and the average
+  correlation between your holdings, each against its typical level, so you can see when risk is
+  building up or holdings start moving together.
 
 ### Robust weights
 

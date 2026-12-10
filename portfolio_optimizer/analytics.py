@@ -242,3 +242,31 @@ def attribute_change(f, w0: np.ndarray, w1: np.ndarray, steps: int = 24, h: floa
     if np.abs(d).sum() > 0:
         contrib += (total - contrib.sum()) * np.abs(d) / np.abs(d).sum()
     return contrib
+
+
+# --------------------------------------------------------------------------
+# Risk over time
+# --------------------------------------------------------------------------
+
+def rolling_volatility(daily: pd.DataFrame | pd.Series, window: int = 63) -> pd.DataFrame | pd.Series:
+    """Annualised volatility over a trailing ``window`` of trading days (63 ≈ 3 months)."""
+    return daily.rolling(window).std() * np.sqrt(TRADING_DAYS)
+
+
+def rolling_avg_correlation(returns: pd.DataFrame, window: int = 63) -> pd.Series:
+    """Average pairwise correlation between the columns over a trailing ``window`` of days.
+
+    Rises when holdings start moving together, which is when diversification helps least.
+    """
+    n = returns.shape[1]
+    if n < 2:
+        return pd.Series(np.nan, index=returns.index)
+    corr = returns.rolling(window).corr().to_numpy().reshape(len(returns), n, n)
+    upper = np.triu_indices(n, k=1)
+    return pd.Series(corr[:, upper[0], upper[1]].mean(axis=1), index=returns.index)
+
+
+def percentile_of_last(series: pd.Series) -> float:
+    """Share of the series' history at or below its latest value (0–1)."""
+    s = series.dropna()
+    return float((s <= s.iloc[-1]).mean()) if len(s) else float("nan")
