@@ -154,6 +154,7 @@ scripts/real_data_check.py     Walk-forward validation on real data
   backtest.py                  Walk-forward backtest
   report.py                    analyze(): runs everything
   charts.py                    Plotly figures (app + notebook)
+  excel.py                     Excel workbook of the whole report (Action plan → Full report)
   ui.py                        Dashboard styling and HTML components
 notebooks/                     Updated notebook + the original
 tests/                         pytest suite

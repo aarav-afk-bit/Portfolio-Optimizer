@@ -353,6 +353,13 @@ with TAB_ACTION:
     with c2:
         csv = trades.assign(**{"Trade value": [round(x.trade_value) for x in recs],
                                "Price": [round(x.price, 2) for x in recs], "Holding now": [x.qty for x in recs]})
+        from portfolio_optimizer.excel import report_workbook  # noqa: E402
+
+        st.download_button("Full report (Excel)", report_workbook(r, sym, demo=used_source == DEMO),
+                           f"portfolio-plan-{r.as_of:%Y-%m-%d}.xlsx",
+                           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           icon=":material/table_view:", width="stretch",
+                           help="Every table in one workbook: plan, trades, reasons, risk, strategies and backtest.")
         st.download_button("Trade list CSV", csv.to_csv(index=False), "rebalance_plan.csv",
                            "text/csv", icon=":material/download:", width="stretch")
 
