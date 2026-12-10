@@ -183,6 +183,22 @@ def correlation_heatmap(r: PortfolioReport) -> go.Figure:
     return _base(fig, height=max(320, 64 * len(names) + 80), legend=False)
 
 
+def rolling_risk_chart(series: dict[str, pd.Series], percent: bool = True, benchmark_name: str | None = None,
+                       height: int = 300) -> go.Figure:
+    """Lines over time with a dotted line at each series' median, e.g. 3-month volatility."""
+    fig = go.Figure()
+    fmt = ".1%" if percent else ".2f"
+    for name, s in series.items():
+        s = s.dropna()
+        color = ROLE.get("Benchmark" if name == benchmark_name else name, SERIES[0])
+        fig.add_scatter(x=s.index, y=s, name=name, mode="lines", line=dict(color=color, width=2),
+                        hovertemplate="%{x|%d %b %Y}<br>" + name + ": %{y:" + fmt + "}<extra></extra>")
+        fig.add_hline(y=float(s.median()), line=dict(color=color, width=1, dash="dot"), opacity=0.7)
+    fig.update_yaxes(tickformat=".0%" if percent else ".1f", rangemode="tozero")
+    fig.update_layout(hovermode="x unified")
+    return _base(fig, height=height, legend=len(series) > 1)
+
+
 def drawdown_chart(r: PortfolioReport) -> go.Figure:
     daily = pd.DataFrame({
         "Current": r.returns @ r.current.weights.to_numpy(),
